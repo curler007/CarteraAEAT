@@ -297,6 +297,28 @@ class InversisImportTest {
     }
 
     @Test
+    @DisplayName("Un traspaso cuyo dinero tarda más de cinco días en llegar sigue siendo uno")
+    void slowTransferStaysOneEvent() {
+        // Caso real de MyInvestor: el 12/03/2025 reembolsa por traspaso un fondo y el de destino
+        // no se suscribe hasta el 20/03, ocho días después. Partido en dos eventos, el primero
+        // salía sin destino y el segundo sin origen, y la entrada perdía el coste heredado.
+        CsvImportResult result = csvService.importCsv(alice, table(
+                row("2025-01-10", "SUSCRIPCION", FUND_A, "FONDO A", "100", "EUR", "1000.00"),
+                row("2025-03-12", "REEMB.POR TRASPASO I", FUND_A, "FONDO A", "100", "EUR", "1200.00"),
+                row("2025-03-20", "SUSCR.POR TRASPASO I", FUND_B, "FONDO B", "60", "EUR", "1200.00")
+        ), ImportMode.ADD);
+
+        assertEquals(List.of(), result.warnings());
+        Operation salida = single("FONDO A", OperationType.TRASPASO_OUT);
+        Operation entrada = single("FONDO B", OperationType.TRASPASO_IN);
+        assertEquals(salida.getTransferId(), entrada.getTransferId());
+        FifoLot lote = fifoLotRepo.findByUserId(alice).stream()
+                .filter(l -> l.getTicker().equals("FONDO B")).findFirst().orElseThrow();
+        assertEquals(0, new BigDecimal("1000").compareTo(lote.getRemainingCost()),
+                "hereda el coste del origen, no el valor con el que entró");
+    }
+
+    @Test
     @DisplayName("Reimportar el mismo fichero no duplica nada")
     void reimportIsIdempotent() throws IOException {
         importFixture(ImportMode.ADD);
