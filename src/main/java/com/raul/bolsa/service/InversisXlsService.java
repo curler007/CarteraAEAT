@@ -88,6 +88,15 @@ public class InversisXlsService {
      */
     private static final int TRANSFER_GAP_DAYS = 5;
 
+    /**
+     * Días que se espera, como mucho, a que llegue el dinero de un traspaso que ha salido y aún no
+     * ha entrado. Las gestoras no tardan lo mismo: MyInvestor ha llegado a reembolsar un fondo y
+     * suscribir el de destino ocho días después, sin ningún otro movimiento en medio. Con el
+     * margen corto ese traspaso quedaba partido en dos —uno sin destino y otro sin origen— y la
+     * entrada se daba de alta sin el coste que le correspondía heredar.
+     */
+    private static final int TRANSFER_MAX_TRANSIT_DAYS = 20;
+
     private static final Pattern ROW = Pattern.compile("<tr[^>]*>(.*?)</tr>",
             Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
     private static final Pattern CELL = Pattern.compile("<t[dh][^>]*>(.*?)</t[dh]>",
@@ -324,22 +333,40 @@ public class InversisXlsService {
      * evento al que pertenece. Un rebalanceo se agrupa por cercanía en el tiempo porque el
      * extracto no da ningún identificador que ate el reembolso de un fondo con la suscripción del
      * otro: lo único que los relaciona es haberse ejecutado seguidos.
+     *
+     * <p>Mientras haya dinero en tránsito —ha salido más de lo que ha entrado— el evento sigue
+     * abierto aunque pasen más de {@link #TRANSFER_GAP_DAYS} días, hasta
+     * {@link #TRANSFER_MAX_TRANSIT_DAYS}: ese dinero no se ha perdido, está por llegar.
      */
     private static Map<LocalDate, String> transferEvents(List<Movement> movements) {
-        List<LocalDate> dates = movements.stream()
-                .filter(m -> m.type().isTransfer())
-                .map(Movement::date)
-                .distinct()
-                .sorted()
-                .toList();
+        // Lo que sale y lo que entra cada día, en euros.
+        TreeMap<LocalDate, BigDecimal[]> flows = new TreeMap<>();
+        for (Movement m : movements) {
+            if (!m.type().isTransfer()) continue;
+            BigDecimal[] f = flows.computeIfAbsent(m.date(),
+                    d -> new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO});
+            int side = m.type() == OperationType.TRASPASO_OUT ? 0 : 1;
+            f[side] = f[side].add(m.amount());
+        }
 
         Map<LocalDate, String> ids = new HashMap<>();
         LocalDate eventStart = null;
         LocalDate previous = null;
-        for (LocalDate date : dates) {
-            if (previous == null || previous.plusDays(TRANSFER_GAP_DAYS).isBefore(date)) {
+        BigDecimal out = BigDecimal.ZERO;
+        BigDecimal in = BigDecimal.ZERO;
+        for (Map.Entry<LocalDate, BigDecimal[]> e : flows.entrySet()) {
+            LocalDate date = e.getKey();
+            boolean close = previous != null && previous.plusDays(TRANSFER_GAP_DAYS).isBefore(date);
+            boolean inTransit = out.subtract(in).compareTo(out.multiply(TRANSFER_TOLERANCE)) > 0;
+            boolean tooLate = eventStart != null
+                    && eventStart.plusDays(TRANSFER_MAX_TRANSIT_DAYS).isBefore(date);
+            if (previous == null || (close && (!inTransit || tooLate))) {
                 eventStart = date;
+                out = BigDecimal.ZERO;
+                in = BigDecimal.ZERO;
             }
+            out = out.add(e.getValue()[0]);
+            in = in.add(e.getValue()[1]);
             ids.put(date, NOTE_PREFIX + DATE.format(eventStart));
             previous = date;
         }
