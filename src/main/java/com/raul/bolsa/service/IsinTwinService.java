@@ -136,11 +136,20 @@ public class IsinTwinService {
                 .toList();
     }
 
-    /** El gemelo de un ISIN, si alguien se lo puso. Lo consulta QuoteService al cotizar. */
-    public Optional<String> twinOf(Long userId, String isin) {
+    /**
+     * El símbolo con el que cotizar un ISIN, si ya se sabe: el gemelo si alguien se lo puso, y si
+     * no, el que la pantalla de gemelos comprobó que publica histórico.
+     *
+     * <p>Lo segundo no es un atajo, es lo que mantiene la pantalla y la valoración de acuerdo. La
+     * pantalla no vuelve a comprobar un ISIN resuelto, pero la búsqueda de Yahoo no siempre
+     * devuelve los listados en el mismo orden: un día el primero es el bueno y otro es un listado
+     * alemán sin histórico. Si la valoración volvía a buscar, se quedaba sin precio para un fondo
+     * que la pantalla seguía dando por bueno, y nunca aparecía entre los que piden gemelo.
+     */
+    public Optional<String> symbolOf(Long userId, String isin) {
         return twinRepo.findByUserIdAndIsin(userId, isin)
-                .map(IsinTwin::getTwin)
-                .filter(t -> t != null && !t.isBlank());
+                .map(row -> row.getTwin() != null && !row.getTwin().isBlank() ? row.getTwin()
+                        : row.isResolved() ? row.getResolvedSymbol() : null);
     }
 
     /**
