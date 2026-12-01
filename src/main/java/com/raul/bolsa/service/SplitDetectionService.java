@@ -124,9 +124,9 @@ public class SplitDetectionService {
                 Math.abs(ChronoUnit.DAYS.between(s.getDate(), date)) <= DUPLICATE_TOLERANCE_DAYS);
     }
 
-    /** El gemelo si lo tiene, y si no los candidatos que resuelva Yahoo. */
+    /** El símbolo ya conocido si lo hay, y si no los candidatos que resuelva Yahoo. */
     private List<String> symbolsFor(Long userId, String isin) {
-        return twinService.twinOf(userId, isin)
+        return twinService.symbolOf(userId, isin)
                 .map(List::of)
                 .orElseGet(() -> quoteService.candidateSymbols(isin));
     }

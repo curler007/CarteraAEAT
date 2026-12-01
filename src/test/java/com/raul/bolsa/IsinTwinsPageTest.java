@@ -33,6 +33,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -118,6 +119,34 @@ class IsinTwinsPageTest {
                 "lo ya resuelto debe salir de la base, no de una consulta nueva");
         assertEquals(LocalDate.parse("2026-01-01"), statuses.get(0).getCheckedAt(),
                 "si se hubiera vuelto a comprobar, la fecha sería la de hoy");
+    }
+
+    @Test
+    @DisplayName("Sin gemelo, se cotiza con el símbolo que la pantalla ya comprobó")
+    void valuationUsesTheRememberedSymbol() {
+        // La pantalla resolvió un fondo a su listado bueno y lo dio por verde, pero al
+        // día siguiente la búsqueda de Yahoo puso primero un listado sin histórico. La valoración
+        // volvía a buscar y se quedaba sin precio, mientras la pantalla no pedía ningún gemelo.
+        IsinTwin resuelto = new IsinTwin();
+        resuelto.setUserId(uid);
+        resuelto.setIsin("IE0000000011");
+        resuelto.setResolvedSymbol("LISTADO-BUENO");
+        resuelto.setHistoryFrom(LocalDate.parse("2020-01-02"));
+        resuelto.setCheckedAt(LocalDate.parse("2026-01-01"));
+        twinRepo.save(resuelto);
+
+        IsinTwin sinHistorico = new IsinTwin();
+        sinHistorico.setUserId(uid);
+        sinHistorico.setIsin("LU0000000022");
+        sinHistorico.setResolvedSymbol("SIN-SERIE");
+        sinHistorico.setCheckedAt(LocalDate.parse("2026-01-01"));
+        twinRepo.save(sinHistorico);
+
+        assertEquals(Optional.of("LISTADO-BUENO"), twinService.symbolOf(uid, "IE0000000011"));
+        assertEquals(Optional.of("V60A.AS"), twinService.symbolOf(uid, "IE00BMVB5P51"),
+                "el gemelo puesto a mano manda sobre lo resuelto");
+        assertEquals(Optional.empty(), twinService.symbolOf(uid, "LU0000000022"),
+                "lo que no tiene histórico no se da por conocido: se sigue buscando");
     }
 
     @Test

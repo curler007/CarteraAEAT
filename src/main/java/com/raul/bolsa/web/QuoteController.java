@@ -18,7 +18,7 @@ public class QuoteController {
 
     @GetMapping("/api/quote")
     public ResponseEntity<QuoteResult> quote(@RequestParam String isin) {
-        String twin = twinService.twinOf(currentUser.id(), isin).orElse(null);
+        String twin = twinService.symbolOf(currentUser.id(), isin).orElse(null);
         return quoteService.getQuote(isin, twin)
                 .map(ResponseEntity::ok)
                 .orElse(ResponseEntity.notFound().build());

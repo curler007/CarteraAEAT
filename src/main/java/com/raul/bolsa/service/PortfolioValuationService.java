@@ -566,7 +566,7 @@ public class PortfolioValuationService {
 
     /** El gemelo si lo tiene, y si no el listado que resuelva Yahoo: la misma regla que al cotizar. */
     private String symbolOf(QuoteService.Historic historic, Long userId, String isin) {
-        return twinService.twinOf(userId, isin)
+        return twinService.symbolOf(userId, isin)
                 .or(() -> historic.seriesOf(isin).map(QuoteService.Series::symbol))
                 .orElse(null);
     }
