@@ -8,6 +8,8 @@ import com.raul.bolsa.service.PortfolioValuationService.PositionAt;
 import com.raul.bolsa.service.PortfolioValuationService.PositionValue;
 import com.raul.bolsa.web.dto.DividendForm;
 import com.raul.bolsa.web.dto.DividendGroup;
+import com.raul.bolsa.web.dto.DividendOverview;
+import com.raul.bolsa.web.dto.DividendYear;
 import com.raul.bolsa.web.dto.DividendPayment;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -38,12 +40,39 @@ public class DividendService {
     private final OperationRepository operationRepo;
     private final PortfolioValuationService valuationService;
 
-    /** Los valores que han pagado algo, con lo cobrado de cada uno; primero el que más ha dado. */
-    public List<DividendGroup> groups(Long userId) {
-        List<Dividend> dividends = dividendRepo.findByUserIdOrderByDateAscIdAsc(userId);
+    /**
+     * Lo cobrado año a año y, de {@code year} —o de todos si es null—, el total y el desglose por
+     * valor. Solo se valoran los pagos del año pedido: son los únicos cuyo % se enseña.
+     */
+    public DividendOverview overview(Long userId, Integer year) {
+        List<Dividend> all = dividendRepo.findByUserIdOrderByDateAscIdAsc(userId);
+        List<Dividend> selected = year == null ? all
+                : all.stream().filter(d -> d.getDate().getYear() == year).toList();
         Map<PositionAt, PositionValue> values = valuationService.valuesAt(userId,
-                dividends.stream().map(DividendService::dayBefore).distinct().toList());
-        return group(dividends, d -> values.get(dayBefore(d)));
+                selected.stream().map(DividendService::dayBefore).distinct().toList());
+        return new DividendOverview(byYear(all), total(year, selected),
+                group(selected, d -> values.get(dayBefore(d))));
+    }
+
+    /** Un resumen por año con cobros, el más reciente primero. */
+    static List<DividendYear> byYear(List<Dividend> dividends) {
+        return dividends.stream()
+                .collect(Collectors.groupingBy(d -> d.getDate().getYear(), TreeMap::new, Collectors.toList()))
+                .descendingMap().entrySet().stream()
+                .map(e -> total(e.getKey(), e.getValue()))
+                .toList();
+    }
+
+    static DividendYear total(Integer year, List<Dividend> dividends) {
+        return new DividendYear(year, dividends.size(),
+                sum(dividends, Dividend::getGross),
+                sum(dividends, Dividend::getWithholdingOrigin),
+                sum(dividends, Dividend::getWithholdingSpain),
+                sum(dividends, Dividend::getNet));
+    }
+
+    private static BigDecimal sum(List<Dividend> dividends, Function<Dividend, BigDecimal> field) {
+        return dividends.stream().map(field).reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     /**

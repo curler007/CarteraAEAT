@@ -87,4 +87,21 @@ class DividendYieldTest {
         assertEquals(List.of("B", "A"), groups.stream().map(DividendGroup::isin).toList());
         assertEquals(2, groups.get(0).payments().size());
     }
+
+    @Test
+    @DisplayName("El resumen anual separa las dos retenciones, con el año más reciente primero")
+    void yearlyTotals() {
+        List<com.raul.bolsa.web.dto.DividendYear> years = DividendService.byYear(List.of(
+                dividend("A", "2024-03-01", "10", "1.5", "1.62"),
+                dividend("B", "2024-11-01", "20", "0", "3.80"),
+                dividend("A", "2025-03-01", "12", "1.8", "1.94")));
+
+        assertEquals(List.of(2025, 2024), years.stream().map(y -> y.year()).toList());
+        var y2024 = years.get(1);
+        assertEquals(2, y2024.payments());
+        assertAmount("30", y2024.gross());
+        assertAmount("1.5", y2024.withholdingOrigin());
+        assertAmount("5.42", y2024.withholdingSpain());
+        assertAmount("23.08", y2024.net());
+    }
 }

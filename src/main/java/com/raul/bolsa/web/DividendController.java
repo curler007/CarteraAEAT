@@ -3,7 +3,6 @@ package com.raul.bolsa.web;
 import com.raul.bolsa.security.CurrentUser;
 import com.raul.bolsa.service.DividendService;
 import com.raul.bolsa.web.dto.DividendForm;
-import com.raul.bolsa.web.dto.DividendGroup;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Controller;
@@ -11,10 +10,6 @@ import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
-
-import java.math.BigDecimal;
-import java.util.List;
-import java.util.function.Function;
 
 @Controller
 @RequiredArgsConstructor
@@ -24,12 +19,9 @@ public class DividendController {
     private final CurrentUser currentUser;
 
     @GetMapping("/dividends")
-    public String list(Model model) {
-        List<DividendGroup> groups = dividendService.groups(currentUser.id());
-        model.addAttribute("groups", groups);
-        model.addAttribute("totalGross", sum(groups, DividendGroup::gross));
-        model.addAttribute("totalWithholding", sum(groups, DividendGroup::withholding));
-        model.addAttribute("totalNet", sum(groups, DividendGroup::net));
+    public String list(@RequestParam(required = false) Integer year, Model model) {
+        model.addAttribute("overview", dividendService.overview(currentUser.id(), year));
+        model.addAttribute("selectedYear", year);
         return "dividends/list";
     }
 
@@ -57,9 +49,10 @@ public class DividendController {
 
     @PostMapping("/dividends/{id}/delete")
     public String delete(@PathVariable Long id, RedirectAttributes flash) {
+        int year = dividendService.requireOwned(currentUser.id(), id).getDate().getYear();
         dividendService.delete(currentUser.id(), id);
         flash.addFlashAttribute("success", "Dividendo eliminado.");
-        return "redirect:/dividends";
+        return "redirect:/dividends?year=" + year;
     }
 
     private String store(DividendForm form, BindingResult result, Model model,
@@ -70,7 +63,8 @@ public class DividendController {
                 else dividendService.update(currentUser.id(), editId, form);
                 flash.addFlashAttribute("success",
                         editId == null ? "Dividendo registrado." : "Dividendo actualizado.");
-                return "redirect:/dividends";
+                // Al año del cobro: es donde se ve el cambio.
+                return "redirect:/dividends?year=" + form.getDate().getYear();
             } catch (IllegalArgumentException e) {
                 result.reject("dividend", e.getMessage());
             }
@@ -83,9 +77,5 @@ public class DividendController {
         model.addAttribute("editId", editId);
         model.addAttribute("assets", dividendService.assets(currentUser.id()));
         return "dividends/form";
-    }
-
-    private static BigDecimal sum(List<DividendGroup> groups, Function<DividendGroup, BigDecimal> field) {
-        return groups.stream().map(field).reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 }

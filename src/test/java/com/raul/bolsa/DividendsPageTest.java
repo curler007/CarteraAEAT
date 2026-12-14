@@ -131,7 +131,7 @@ class DividendsPageTest {
                         .param("withholdingOrigin", "3")
                         .param("withholdingSpain", "3.23")
                         .param("broker", "Trade Republic"))
-                .andExpect(redirectedUrl("/dividends"));
+                .andExpect(redirectedUrl("/dividends?year=2024"));
 
         assertEquals(operations, operationRepo.count(), "un dividendo no es una operación");
         assertEquals(lots, fifoLotRepo.count(), "ni crea lotes");
@@ -144,6 +144,36 @@ class DividendsPageTest {
         assertTrue(html.contains("APPLE"), html);
         assertTrue(html.contains("13,77") || html.contains("13.77"), "el neto: " + html);
         assertTrue(html.contains("1,00 %") || html.contains("1.00 %"), "el % bruto: " + html);
+    }
+
+    @Test
+    @DisplayName("Con un año elegido, los totales y el desglose son solo de ese año")
+    void filterByYear() throws Exception {
+        when(valuationService.valuesAt(anyLong(), any())).thenReturn(Map.of());
+        dividendRepo.save(dividend("2023-05-16", "11.11"));
+        dividendRepo.save(dividend("2024-05-16", "22.22"));
+
+        String html = mvc.perform(withCsrf(get("/dividends").param("year", "2024")))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertTrue(html.contains("Ejercicio 2024"), html);
+        // La tabla de años los enseña todos; los totales y el desglose, solo el elegido.
+        assertTrue(html.contains("11,11") || html.contains("11.11"), "2023 sigue en la evolución");
+        String below = html.substring(html.indexOf("Ejercicio 2024"));
+        assertTrue(below.contains("22,22") || below.contains("22.22"), below);
+        assertTrue(!below.contains("11,11") && !below.contains("11.11"), "2023 no entra en el ejercicio 2024: " + below);
+    }
+
+    private Dividend dividend(String date, String gross) {
+        Dividend d = new Dividend();
+        d.setUserId(uid);
+        d.setDate(LocalDate.parse(date));
+        d.setTicker("APPLE");
+        d.setIsin(ISIN);
+        d.setGross(new BigDecimal(gross));
+        d.setWithholdingOrigin(BigDecimal.ZERO);
+        d.setWithholdingSpain(BigDecimal.ZERO);
+        return d;
     }
 
     @Test
