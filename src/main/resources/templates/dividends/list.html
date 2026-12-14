@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="es">
+<head th:replace="~{fragments/layout :: head('Dividendos')}"></head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar}"></nav>
+
+<div class="container">
+
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h4 class="mb-0"><i class="bi bi-cash-coin me-2"></i>Dividendos</h4>
+        <a href="/dividends/new" class="btn btn-success btn-sm">
+            <i class="bi bi-plus-lg me-1"></i>Nuevo dividendo
+        </a>
+    </div>
+
+    <div th:if="${success}" class="alert alert-success alert-dismissible fade show">
+        <span th:text="${success}"></span>
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+
+    <div th:if="${#lists.isEmpty(groups)}" class="alert alert-info">
+        Aún no has registrado ningún dividendo. <a href="/dividends/new">Registra el primero</a>.
+    </div>
+
+    <div class="row g-3 mb-4" th:unless="${#lists.isEmpty(groups)}">
+        <div class="col-sm-4">
+            <div class="card text-center shadow-sm"><div class="card-body">
+                <div class="text-muted small">Bruto cobrado</div>
+                <div class="fs-5 fw-bold" th:text="${#numbers.formatDecimal(totalGross, 1, 2) + ' €'}"></div>
+            </div></div>
+        </div>
+        <div class="col-sm-4">
+            <div class="card text-center shadow-sm"><div class="card-body">
+                <div class="text-muted small">Retenciones</div>
+                <div class="fs-5 fw-bold gain-neg" th:text="${#numbers.formatDecimal(totalWithholding, 1, 2) + ' €'}"></div>
+            </div></div>
+        </div>
+        <div class="col-sm-4">
+            <div class="card text-center shadow-sm"><div class="card-body">
+                <div class="text-muted small">Neto cobrado</div>
+                <div class="fs-5 fw-bold gain-pos" th:text="${#numbers.formatDecimal(totalNet, 1, 2) + ' €'}"></div>
+            </div></div>
+        </div>
+    </div>
+
+    <div class="card shadow-sm" th:unless="${#lists.isEmpty(groups)}">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-dark">
+                <tr>
+                    <th>Valor</th>
+                    <th class="text-end">Pagos</th>
+                    <th class="text-end">Bruto (€)</th>
+                    <th class="text-end">Retenciones (€)</th>
+                    <th class="text-end">Neto (€)</th>
+                    <th class="text-end">% bruto</th>
+                    <th class="text-end">% neto</th>
+                </tr>
+                </thead>
+                <tbody>
+                <th:block th:each="g : ${groups}">
+                    <tr class="table-secondary dividend-group-header fw-semibold"
+                        th:attr="data-group=${g.isin()}" style="cursor:pointer;">
+                        <td>
+                            <i class="bi bi-chevron-right toggle-icon me-1"></i>
+                            <strong th:text="${g.ticker()}"></strong>
+                            <span class="fw-normal text-muted ms-1" th:text="${g.isin()}"></span>
+                        </td>
+                        <td class="text-end" th:text="${g.payments().size()}"></td>
+                        <td class="text-end" th:text="${#numbers.formatDecimal(g.gross(), 1, 2)}"></td>
+                        <td class="text-end" th:text="${#numbers.formatDecimal(g.withholding(), 1, 2)}"></td>
+                        <td class="text-end gain-pos" th:text="${#numbers.formatDecimal(g.net(), 1, 2)}"></td>
+                        <td class="text-end">
+                            <span th:text="${#numbers.formatDecimal(g.grossPct(), 1, 2) + ' %'}"></span>
+                            <i th:if="${g.unvalued() > 0}" class="bi bi-exclamation-triangle text-warning ms-1"
+                               th:title="${g.unvalued() + ' pago(s) sin valoración no suman al %'}"></i>
+                        </td>
+                        <td class="text-end" th:text="${#numbers.formatDecimal(g.netPct(), 1, 2) + ' %'}"></td>
+                    </tr>
+                    <tr class="dividend-group-detail" th:attr="data-group=${g.isin()}" style="display:none;">
+                        <td colspan="7" class="p-0 ps-4 border-0">
+                            <table class="table table-sm table-hover align-middle mb-0">
+                                <thead class="table-light">
+                                <tr>
+                                    <th>F. pago</th>
+                                    <th>Broker</th>
+                                    <th class="text-end">Títulos</th>
+                                    <th class="text-end" title="Valor de la posición al cierre del día anterior al pago">Valoración (€)</th>
+                                    <th class="text-end">Bruto (€)</th>
+                                    <th class="text-end">Ret. origen (€)</th>
+                                    <th class="text-end">Ret. España (€)</th>
+                                    <th class="text-end">Neto (€)</th>
+                                    <th class="text-end">% bruto</th>
+                                    <th class="text-end">% neto</th>
+                                    <th></th>
+                                </tr>
+                                </thead>
+                                <tbody>
+                                <tr th:each="p : ${g.payments()}" th:with="d=${p.dividend()}">
+                                    <td class="small" th:text="${#temporals.format(d.date, 'dd/MM/yyyy')}"></td>
+                                    <td class="text-muted small" th:text="${d.broker}"></td>
+                                    <td class="text-end" th:text="${@fmt.qty(p.quantity())}"></td>
+                                    <td class="text-end">
+                                        <span th:if="${p.valued}" th:text="${#numbers.formatDecimal(p.valuation(), 1, 2)}"></span>
+                                        <span th:unless="${p.valued}" class="text-warning"
+                                              title="No se tenía el valor ese día o falta su precio: este pago no suma al %">
+                                            <i class="bi bi-exclamation-triangle"></i> —</span>
+                                    </td>
+                                    <td class="text-end" th:text="${#numbers.formatDecimal(d.gross, 1, 2)}"></td>
+                                    <td class="text-end" th:text="${#numbers.formatDecimal(d.withholdingOrigin, 1, 2)}"></td>
+                                    <td class="text-end" th:text="${#numbers.formatDecimal(d.withholdingSpain, 1, 2)}"></td>
+                                    <td class="text-end gain-pos" th:text="${#numbers.formatDecimal(d.net, 1, 2)}"></td>
+                                    <td class="text-end" th:text="${p.valued} ? ${#numbers.formatDecimal(p.grossPct(), 1, 2) + ' %'} : '—'"></td>
+                                    <td class="text-end" th:text="${p.valued} ? ${#numbers.formatDecimal(p.netPct(), 1, 2) + ' %'} : '—'"></td>
+                                    <td class="text-end">
+                                        <div class="d-flex gap-1 justify-content-end">
+                                            <a th:href="@{/dividends/{id}/edit(id=${d.id})}"
+                                               class="btn btn-outline-secondary btn-sm"><i class="bi bi-pencil"></i></a>
+                                            <form th:action="@{/dividends/{id}/delete(id=${d.id})}" method="post"
+                                                  onsubmit="return confirm('¿Eliminar este dividendo?');">
+                                                <button type="submit" class="btn btn-outline-danger btn-sm">
+                                                    <i class="bi bi-trash"></i>
+                                                </button>
+                                            </form>
+                                        </div>
+                                    </td>
+                                </tr>
+                                </tbody>
+                            </table>
+                        </td>
+                    </tr>
+                </th:block>
+                </tbody>
+            </table>
+        </div>
+        <div class="card-footer text-muted small">
+            El % de cada pago es su importe entre el valor de la posición al cierre del día anterior al pago;
+            el de cada valor es la suma de los de sus pagos. Haz clic en un valor para ver sus cobros.
+        </div>
+    </div>
+</div>
+
+<div th:replace="~{fragments/layout :: scripts}"></div>
+<script>
+    document.querySelectorAll('.dividend-group-header').forEach(headerRow => {
+        headerRow.addEventListener('click', () => {
+            const group   = headerRow.dataset.group;
+            const details = document.querySelectorAll(`.dividend-group-detail[data-group="${CSS.escape(group)}"]`);
+            const icon    = headerRow.querySelector('.toggle-icon');
+            const opening = details[0]?.style.display === 'none';
+            details.forEach(r => r.style.display = opening ? '' : 'none');
+            icon.className = `bi ${opening ? 'bi-chevron-down' : 'bi-chevron-right'} toggle-icon me-1`;
+        });
+    });
+</script>
+</body>
+</html>

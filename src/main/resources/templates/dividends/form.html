@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="es">
+<head th:replace="~{fragments/layout :: head('Dividendo')}"></head>
+<body>
+<nav th:replace="~{fragments/layout :: navbar}"></nav>
+
+<div class="container" style="max-width: 560px;">
+
+    <h4 class="mb-4">
+        <i class="bi bi-cash-coin me-2"></i>
+        <span th:text="${editId != null} ? 'Editar dividendo' : 'Nuevo dividendo'"></span>
+    </h4>
+
+    <div class="card shadow-sm">
+        <div class="card-body">
+            <form th:action="${editId != null} ? @{/dividends/{id}/edit(id=${editId})} : @{/dividends}"
+                  th:object="${form}" method="post">
+
+                <div th:if="${#fields.hasGlobalErrors()}" class="alert alert-danger">
+                    <div th:each="e : ${#fields.globalErrors()}" th:text="${e}"></div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">Fecha de pago</label>
+                    <input type="date" class="form-control" th:field="*{date}"
+                           th:classappend="${#fields.hasErrors('date')} ? 'is-invalid'"/>
+                    <div class="form-text">La del cobro. El % se calcula con lo que valía tu posición al cierre del día anterior.</div>
+                    <div class="invalid-feedback" th:errors="*{date}"></div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">Valor</label>
+                    <select class="form-select" th:field="*{isin}"
+                            th:classappend="${#fields.hasErrors('isin')} ? 'is-invalid'">
+                        <option value="">— Elige un valor —</option>
+                        <option th:each="a : ${assets}" th:value="${a.key}"
+                                th:text="${a.value + ' (' + a.key + ')'}"></option>
+                    </select>
+                    <div class="invalid-feedback" th:errors="*{isin}"></div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">Importe bruto (€)</label>
+                    <input type="number" class="form-control" th:field="*{gross}" step="0.01" min="0.01"
+                           th:classappend="${#fields.hasErrors('gross')} ? 'is-invalid'"/>
+                    <div class="invalid-feedback" th:errors="*{gross}"></div>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col">
+                        <label class="form-label">Retención en origen (€)</label>
+                        <input type="number" class="form-control" th:field="*{withholdingOrigin}" step="0.01" min="0"
+                               th:classappend="${#fields.hasErrors('withholdingOrigin')} ? 'is-invalid'"/>
+                        <div class="invalid-feedback" th:errors="*{withholdingOrigin}"></div>
+                    </div>
+                    <div class="col">
+                        <label class="form-label">Retención en España (€)</label>
+                        <input type="number" class="form-control" th:field="*{withholdingSpain}" step="0.01" min="0"
+                               th:classappend="${#fields.hasErrors('withholdingSpain')} ? 'is-invalid'"/>
+                        <div class="invalid-feedback" th:errors="*{withholdingSpain}"></div>
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">Neto cobrado</label>
+                    <div class="form-control-plaintext fw-semibold" id="net">—</div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">Broker <span class="text-muted small">(opcional)</span></label>
+                    <input type="text" class="form-control" th:field="*{broker}"/>
+                </div>
+
+                <div class="mb-4">
+                    <label class="form-label">Notas <span class="text-muted small">(opcional)</span></label>
+                    <input type="text" class="form-control" th:field="*{notes}"/>
+                </div>
+
+                <div class="d-flex gap-2">
+                    <button type="submit" class="btn btn-success">
+                        <i class="bi bi-check-lg me-1"></i>Guardar
+                    </button>
+                    <a href="/dividends" class="btn btn-outline-secondary">Cancelar</a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div th:replace="~{fragments/layout :: scripts}"></div>
+<script>
+    const fields = ['gross', 'withholdingOrigin', 'withholdingSpain'].map(n => document.querySelector(`[name="${n}"]`));
+    function showNet() {
+        const [g, o, s] = fields.map(f => parseFloat(f.value) || 0);
+        document.getElementById('net').textContent =
+            fields[0].value ? (g - o - s).toLocaleString('es-ES', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' €' : '—';
+    }
+    fields.forEach(f => f.addEventListener('input', showNet));
+    showNet();
+</script>
+</body>
+</html>

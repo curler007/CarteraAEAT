@@ -24,6 +24,7 @@ import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -354,6 +355,48 @@ public class PortfolioValuationService {
                 splitRepo.findByUserId(userId).stream()
                         .collect(Collectors.groupingBy(s -> s.getTicker().toUpperCase())),
                 at, LocalDate.now());
+    }
+
+    /** Una posición concreta en una fecha concreta: lo que se quiere valorar. */
+    public record PositionAt(String isin, LocalDate at) {}
+
+    /**
+     * Lo que había de una posición al cierre de un día.
+     *
+     * @param quantity títulos en términos de aquel día, sin ajustar por splits posteriores; cero si
+     *                 no se tenía ninguno
+     * @param value    su valor en euros, o null si no se tenía o falta el precio o el cambio
+     */
+    public record PositionValue(BigDecimal quantity, BigDecimal value) {}
+
+    /**
+     * Títulos y valor de cada posición pedida, al cierre de su fecha. Un día sin cotización toma el
+     * último cierre anterior. Todas comparten la misma ventana de precios, así que pedirlas juntas
+     * descarga cada valor una sola vez.
+     */
+    public Map<PositionAt, PositionValue> valuesAt(Long userId, Collection<PositionAt> asks) {
+        List<Operation> operations = operationRepo.findByUserId(userId);
+        Map<String, List<Split>> splits = splitRepo.findByUserId(userId).stream()
+                .collect(Collectors.groupingBy(s -> s.getTicker().toUpperCase()));
+        QuoteService.Historic historic = quoteService.openHistoric();
+        LocalDate today = LocalDate.now();
+        Map<String, String> symbols = new HashMap<>();
+        Map<PositionAt, PositionValue> out = new HashMap<>();
+        for (PositionAt ask : asks) {
+            // Los cierres de Yahoo vienen ajustados a los splits de hoy, así que el valor se calcula
+            // con los títulos en términos de hoy; los de aquel día son los que se enseñan.
+            BigDecimal then = holdingsAt(operations, splits, ask.at(), ask.at())
+                    .getOrDefault(ask.isin(), BigDecimal.ZERO);
+            BigDecimal now = holdingsAt(operations, splits, ask.at(), today)
+                    .getOrDefault(ask.isin(), BigDecimal.ZERO);
+            BigDecimal value = null;
+            if (now.signum() > 0) {
+                String symbol = symbols.computeIfAbsent(ask.isin(), k -> symbolOf(historic, userId, k));
+                value = symbol == null ? null : valueOf(historic, symbol, now, ask.at());
+            }
+            out.put(ask, new PositionValue(then, value));
+        }
+        return out;
     }
 
     private PeriodBaseline baseline(String period, List<Operation> operations,
