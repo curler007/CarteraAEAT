@@ -3,6 +3,7 @@ package com.raul.bolsa.service;
 import com.raul.bolsa.domain.AppUser;
 import com.raul.bolsa.domain.Role;
 import com.raul.bolsa.repository.AppUserRepository;
+import com.raul.bolsa.repository.DividendRepository;
 import com.raul.bolsa.repository.FifoLotRepository;
 import com.raul.bolsa.repository.OperationRepository;
 import com.raul.bolsa.repository.SaleRecordRepository;
@@ -32,6 +33,7 @@ public class AppUserService {
     private final FifoLotRepository fifoLotRepo;
     private final SaleRecordRepository saleRecordRepo;
     private final SplitRepository splitRepo;
+    private final DividendRepository dividendRepo;
     private final PasswordEncoder passwordEncoder;
 
     public List<AppUser> findAll() {
@@ -111,6 +113,7 @@ public class AppUserService {
         fifoLotRepo.deleteByUserId(id);
         operationRepo.deleteByUserId(id);
         splitRepo.deleteByUserId(id);
+        dividendRepo.deleteByUserId(id);
         userRepo.delete(user);
         log.info("Usuario '{}' eliminado junto con todos sus datos", user.getUsername());
     }
